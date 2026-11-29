@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- allowBackup=false: this file is kept only for API<=11 legacy compatibility.
+         user_data.db lives in noBackupFilesDir and is never backed up. -->
+    <include domain="file" path="." />
+    <exclude domain="file" path="packs/" />
+</full-backup-content>

@@ -1,0 +1,65 @@
+-- =============================================================================
+-- UserDatabase.sq — Han Nôm Dictionary: User Data Schema
+-- Stored in context.noBackupFilesDir/user_data.db — NEVER merged with dict DBs.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS user_notes (
+    codepoint INTEGER PRIMARY KEY NOT NULL,
+    mnemonic_text TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bookmarks (
+    codepoint INTEGER PRIMARY KEY NOT NULL,
+    folder_name TEXT NOT NULL DEFAULT 'Mặc định',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS search_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    query_text TEXT NOT NULL,
+    codepoint INTEGER,
+    searched_at INTEGER NOT NULL
+);
+
+-- =============================================================================
+-- Named Queries
+-- =============================================================================
+
+getNote:
+SELECT * FROM user_notes WHERE codepoint = :codepoint;
+
+upsertNote:
+INSERT OR REPLACE INTO user_notes (codepoint, mnemonic_text, updated_at)
+VALUES (:codepoint, :mnemonicText, :updatedAt);
+
+deleteNote:
+DELETE FROM user_notes WHERE codepoint = :codepoint;
+
+isBookmarked:
+SELECT COUNT(*) > 0 FROM bookmarks WHERE codepoint = :codepoint;
+
+addBookmark:
+INSERT OR REPLACE INTO bookmarks (codepoint, folder_name, created_at)
+VALUES (:codepoint, :folderName, :createdAt);
+
+removeBookmark:
+DELETE FROM bookmarks WHERE codepoint = :codepoint;
+
+getAllBookmarks:
+SELECT b.codepoint, b.folder_name, b.created_at
+FROM bookmarks b
+ORDER BY b.created_at DESC;
+
+getSearchHistory:
+SELECT * FROM search_history ORDER BY searched_at DESC LIMIT :limit;
+
+insertSearchHistory:
+INSERT INTO search_history (query_text, codepoint, searched_at)
+VALUES (:queryText, :codepoint, :searchedAt);
+
+deleteSearchHistoryEntry:
+DELETE FROM search_history WHERE id = :id;
+
+clearSearchHistory:
+DELETE FROM search_history;

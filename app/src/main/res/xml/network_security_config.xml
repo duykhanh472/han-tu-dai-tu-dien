@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Production: only TLS is permitted for expansion pack downloads. -->
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

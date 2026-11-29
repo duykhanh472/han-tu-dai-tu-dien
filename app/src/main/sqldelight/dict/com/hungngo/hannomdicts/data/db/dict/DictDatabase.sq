@@ -1,0 +1,149 @@
+-- =============================================================================
+-- DictDatabase.sq — Han Nôm Dictionary: Read-Only Schema
+-- Opened from app assets (core_dict.db) or filesDir (rare_pack.db).
+-- INTEGER codepoint is always the PK — never TEXT for CJK characters.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS characters (
+    codepoint INTEGER PRIMARY KEY NOT NULL,
+    glyph TEXT NOT NULL,
+    stroke_count INTEGER NOT NULL DEFAULT 0,
+    kangxi_radical INTEGER,
+    han_viet TEXT NOT NULL DEFAULT '',
+    han_viet_search TEXT NOT NULL DEFAULT '',
+    variants_json TEXT,
+    jlpt INTEGER,
+    hsk INTEGER,
+    freq_ja INTEGER,
+    freq_cn INTEGER,
+    freq_nom INTEGER,
+    is_in_core INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS char_decomposition (
+    codepoint INTEGER PRIMARY KEY NOT NULL,
+    ids_raw TEXT NOT NULL DEFAULT '',
+    tree_json TEXT NOT NULL DEFAULT '{}',
+    components_flat TEXT NOT NULL DEFAULT '',
+    etymology_type TEXT,
+    meaning_part_cp INTEGER,
+    sound_part_cp INTEGER,
+    confusables_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS component_index (
+    component_cp INTEGER NOT NULL,
+    target_cp INTEGER NOT NULL,
+    PRIMARY KEY (component_cp, target_cp)
+);
+CREATE INDEX IF NOT EXISTS idx_component_cp ON component_index(component_cp);
+
+CREATE TABLE IF NOT EXISTS char_meanings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codepoint INTEGER NOT NULL,
+    lang TEXT NOT NULL,
+    meaning_vi TEXT NOT NULL,
+    readings_json TEXT,
+    extra_notes TEXT,
+    UNIQUE(codepoint, lang)
+);
+CREATE INDEX IF NOT EXISTS idx_meanings_cp ON char_meanings(codepoint);
+
+CREATE TABLE IF NOT EXISTS stroke_animations (
+    codepoint INTEGER NOT NULL,
+    script_std TEXT NOT NULL,
+    stroke_count INTEGER NOT NULL,
+    strokes_blob BLOB NOT NULL,
+    PRIMARY KEY (codepoint, script_std)
+);
+
+CREATE TABLE IF NOT EXISTS vocab_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lang TEXT NOT NULL,
+    headword TEXT NOT NULL,
+    headword_alt TEXT,
+    reading TEXT NOT NULL,
+    compound_hv TEXT,
+    meaning_vi TEXT NOT NULL,
+    explanation_extra TEXT,
+    pos_tags TEXT,
+    freq_rank INTEGER NOT NULL DEFAULT 9999999
+);
+CREATE INDEX IF NOT EXISTS idx_vocab_lang_freq ON vocab_entries(lang, freq_rank);
+
+CREATE TABLE IF NOT EXISTS vocab_char_map (
+    codepoint INTEGER NOT NULL,
+    vocab_id INTEGER NOT NULL,
+    lang TEXT NOT NULL,
+    freq_rank INTEGER NOT NULL,
+    PRIMARY KEY (codepoint, vocab_id)
+);
+CREATE INDEX IF NOT EXISTS idx_vcm_lookup ON vocab_char_map(codepoint, lang, freq_rank);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS fts_search USING fts5(
+    entry_type,
+    ref_id UNINDEXED,
+    lang UNINDEXED,
+    primary_text,
+    reading_raw,
+    reading_ascii,
+    meaning_ascii,
+    tokenize = 'unicode61'
+);
+
+-- =============================================================================
+-- Named Queries (SQLDelight code-gen)
+-- =============================================================================
+
+getCharByCodepoint:
+SELECT * FROM characters WHERE codepoint = :codepoint LIMIT 1;
+
+getCharsByCodepoints:
+SELECT * FROM characters WHERE codepoint IN :codepoints;
+
+getDecomposition:
+SELECT * FROM char_decomposition WHERE codepoint = :codepoint LIMIT 1;
+
+getMeanings:
+SELECT * FROM char_meanings WHERE codepoint = :codepoint;
+
+getStrokeAnimation:
+SELECT * FROM stroke_animations
+WHERE codepoint = :codepoint AND script_std = :scriptStd
+LIMIT 1;
+
+getStrokeAnimationAny:
+SELECT * FROM stroke_animations WHERE codepoint = :codepoint LIMIT 1;
+
+getVocabForCharacter:
+SELECT v.* FROM vocab_entries v
+JOIN vocab_char_map m ON v.id = m.vocab_id
+WHERE m.codepoint = :codepoint AND m.lang = :lang
+ORDER BY m.freq_rank ASC
+LIMIT :limit;
+
+
+filterByComponents:
+SELECT target_cp FROM component_index
+WHERE component_cp IN :components
+GROUP BY target_cp
+HAVING COUNT(DISTINCT component_cp) = :componentCount
+LIMIT :limit;
+
+-- Same intersection query, restricted to characters that actually exist in Japanese.
+-- Derived from the KanjiVG stroke set and the Japanese meaning set, so no extra
+-- schema/column is needed (the DB files are imported by the user).
+filterByComponentsJapanese:
+SELECT target_cp FROM component_index
+WHERE component_cp IN :components
+  AND target_cp IN (
+      SELECT DISTINCT codepoint FROM stroke_animations WHERE script_std = 'ja'
+      UNION
+      SELECT DISTINCT codepoint FROM char_meanings WHERE lang = 'ja'
+  )
+GROUP BY target_cp
+HAVING COUNT(DISTINCT component_cp) = :componentCount
+LIMIT :limit;
+
+getCharCount:
+SELECT COUNT(*) FROM characters;
